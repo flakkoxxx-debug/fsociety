@@ -1,9 +1,29 @@
 # Local Coder
 
-A fully local coding assistant for Windows. It runs a locally hosted model through
-[Ollama] and serves a small chat UI in your browser at `http://127.0.0.1:8765`.
-The UI supports tool use (read, list and write files, run commands in a workspace folder)
-and MCP servers. Nothing is sent to a cloud service.
+A fully local coding assistant. It runs a locally hosted model and serves a small chat UI
+in your browser at `http://127.0.0.1:8765`. The UI supports tool use (read, list and write files,
+run commands in a workspace folder) and MCP servers. Nothing is sent to a cloud service.
+
+- **Windows:** uses [Ollama] (`setup_local_coder.bat`).
+- **Android (Pixel 9 and similar), via Termux:** uses llama.cpp (`termux/install_termux.sh`). See below.
+
+## Android (Termux)
+
+Untested on a device so far. Expect a slow first build.
+
+1. Install **Termux** from F-Droid (the Play Store build is outdated).
+2. Copy this repo onto the phone (for example `git clone` inside Termux).
+3. Run `bash local-coder/termux/install_termux.sh`. It builds llama.cpp, downloads a small
+   model (about 1 GB, Qwen2.5-Coder 1.5B) and starts the app.
+4. Open `http://127.0.0.1:8765` in Chrome on the phone.
+
+Later runs: `bash ~/start_local_coder.sh`.
+
+To use a different model, set `MODEL_URL` to a `.gguf` file URL before running the installer.
+Larger models (7B and up) load on a Pixel 9 but are slow. Abliterated GGUF builds can be used
+the same way, if they support tool calling.
+
+Note: the default model URL has not been verified against the live Hugging Face repository.
 
 ## Requirements
 
