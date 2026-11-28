@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # Local Coder - fully local coding assistant UI with tool use and MCP servers.
-# Standard library only. Talks to Ollama at 127.0.0.1:11434.
+# Standard library only.
+# Backends: "ollama" (Windows default, 127.0.0.1:11434) or "llamacpp"
+# (llama-server from llama.cpp, OpenAI-style API, used on Android/Termux).
 import itertools
 import json
 import os
@@ -19,7 +21,9 @@ WORK = HERE / "workspace"
 WORK.mkdir(exist_ok=True)
 ROOT = WORK.resolve()
 MCP_FILE = HERE / "mcp.json"
-OLLAMA = "http://127.0.0.1:11434"
+BACKEND = os.environ.get("LOCAL_CODER_BACKEND", "ollama")  # "ollama" or "llamacpp"
+BASE = os.environ.get("LOCAL_CODER_URL") or (
+    "http://127.0.0.1:11434" if BACKEND == "ollama" else "http://127.0.0.1:8080")
 MODEL = os.environ.get("LOCAL_CODER_MODEL", "huihui_ai/qwen2.5-coder-abliterate:7b")
 PORT = 8765
 SYSTEM = (
@@ -164,14 +168,68 @@ def call_tool(name, args):
     raise ValueError(f"unknown tool {name}")
 
 
-def ollama(path, payload=None, timeout=600):
+def http_json(path, payload=None, timeout=600):
     data = None if payload is None else json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(OLLAMA + path, data=data, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(BASE + path, data=data, headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         raise RuntimeError(e.read().decode("utf-8", "replace"))
+
+
+def to_openai(msgs):
+    """Convert the UI's Ollama-style history to OpenAI chat format (llama.cpp)."""
+    out, pending = [], []
+    for m in msgs:
+        if m["role"] == "assistant" and m.get("tool_calls"):
+            calls, pending = [], []
+            for i, c in enumerate(m["tool_calls"]):
+                cid = f"call_{len(out)}_{i}"
+                pending.append(cid)
+                args = c["function"].get("arguments") or {}
+                if not isinstance(args, str):
+                    args = json.dumps(args)
+                calls.append({"id": cid, "type": "function",
+                              "function": {"name": c["function"]["name"], "arguments": args}})
+            out.append({"role": "assistant", "content": m.get("content") or "", "tool_calls": calls})
+        elif m["role"] == "tool":
+            cid = pending.pop(0) if pending else "call_orphan"
+            out.append({"role": "tool", "tool_call_id": cid, "content": m.get("content", "")})
+        else:
+            out.append({"role": m["role"], "content": m.get("content", "")})
+    return out
+
+
+def chat(msgs, tools):
+    """Return one assistant message in Ollama-style shape (arguments as dicts)."""
+    if BACKEND == "llamacpp":
+        resp = http_json("/v1/chat/completions", {"messages": to_openai(msgs), "tools": tools,
+                                                  "stream": False, "temperature": 0.2})
+        m = resp["choices"][0]["message"]
+        calls = []
+        for c in m.get("tool_calls") or []:
+            f = c.get("function", {})
+            raw = f.get("arguments") or "{}"
+            try:
+                args = json.loads(raw) if isinstance(raw, str) else raw
+            except ValueError:
+                args = {"_raw": raw}
+            calls.append({"function": {"name": f.get("name", ""), "arguments": args}})
+        out = {"role": "assistant", "content": m.get("content") or ""}
+        if calls:
+            out["tool_calls"] = calls
+        return out
+    resp = http_json("/api/chat", {"model": MODEL, "messages": msgs, "tools": tools, "stream": False})
+    return resp["message"]
+
+
+def backend_up():
+    try:
+        http_json("/api/tags" if BACKEND == "ollama" else "/health", timeout=5)
+        return True
+    except Exception:
+        return False
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -192,11 +250,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/tools":
             self._send(200, {"tools": catalog(), "model": MODEL})
         elif self.path == "/api/status":
-            try:
-                ollama("/api/tags", timeout=5)
-                self._send(200, {"ollama": True})
-            except Exception:
-                self._send(200, {"ollama": False})
+            self._send(200, {"ollama": backend_up(), "backend": BACKEND})
         else:
             self._send(404, {"error": "not found"})
 
@@ -209,9 +263,7 @@ class Handler(BaseHTTPRequestHandler):
                 tools = [{"type": "function", "function": {"name": t["name"],
                           "description": t["description"], "parameters": t["parameters"]}}
                          for t in catalog()]
-                resp = ollama("/api/chat", {"model": MODEL, "messages": msgs,
-                                            "tools": tools, "stream": False})
-                self._send(200, {"message": resp["message"]})
+                self._send(200, {"message": chat(msgs, tools)})
             elif self.path == "/api/tool":
                 result = call_tool(body["name"], body.get("arguments") or {})
                 self._send(200, {"result": str(result)})
@@ -365,8 +417,11 @@ if __name__ == "__main__":
     load_mcp()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     url = f"http://127.0.0.1:{PORT}"
-    print(f"Local Coder running at {url}  (model: {MODEL})  Press Ctrl+C to stop")
-    webbrowser.open(url)
+    print(f"Local Coder running at {url}  (backend: {BACKEND}, model: {MODEL})  Press Ctrl+C to stop")
+    try:
+        webbrowser.open(url)
+    except Exception:
+        print(f"Open {url} in your browser.")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
