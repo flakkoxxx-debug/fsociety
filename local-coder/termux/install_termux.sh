@@ -8,7 +8,7 @@ set -e
 
 APP="$HOME/LocalCoder"
 LLAMA_DIR="$HOME/llama.cpp"
-MODEL_URL="${MODEL_URL:-https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf}"
+MODEL_URL="${MODEL_URL:-https://huggingface.co/bartowski/Qwen2.5-Coder-3B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-Coder-3B-Instruct-abliterated-Q4_K_M.gguf}"
 MODEL_FILE="$HOME/models/$(basename "$MODEL_URL")"
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 

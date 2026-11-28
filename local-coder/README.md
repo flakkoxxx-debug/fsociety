@@ -13,17 +13,18 @@ Untested on a device so far. Expect a slow first build.
 
 1. Install **Termux** from F-Droid (the Play Store build is outdated).
 2. Copy this repo onto the phone (for example `git clone` inside Termux).
-3. Run `bash local-coder/termux/install_termux.sh`. It builds llama.cpp, downloads a small
-   model (about 1 GB, Qwen2.5-Coder 1.5B) and starts the app.
+3. Run `bash local-coder/termux/install_termux.sh`. It builds llama.cpp, downloads the default
+   model (about 1.9 GB: Qwen2.5-Coder 3B Instruct, abliterated, Q4_K_M, from
+   `bartowski/Qwen2.5-Coder-3B-Instruct-abliterated-GGUF`) and starts the app.
 4. Open `http://127.0.0.1:8765` in Chrome on the phone.
 
 Later runs: `bash ~/start_local_coder.sh`.
 
 To use a different model, set `MODEL_URL` to a `.gguf` file URL before running the installer.
-Larger models (7B and up) load on a Pixel 9 but are slow. Abliterated GGUF builds can be used
-the same way, if they support tool calling.
+Larger models (7B and up) load on a Pixel 9 but are slow. The model must support tool calling.
 
-Note: the default model URL has not been verified against the live Hugging Face repository.
+The default model is licensed under `qwen-research`. Check that license before commercial use.
+The download URL was checked on Hugging Face, but the model has not been run on a device yet.
 
 ## Requirements
 
